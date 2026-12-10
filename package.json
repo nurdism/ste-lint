@@ -1,0 +1,35 @@
+{
+  "name": "ste-lint",
+  "version": "0.1.0",
+  "description": "ASD-STE100 Simplified Technical English checker for Markdown documentation",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ste-lint": "bin/ste-lint.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "ste-lint.wasm"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ste",
+    "asd-ste100",
+    "simplified-technical-english",
+    "lint",
+    "markdown",
+    "documentation",
+    "technical-writing"
+  ],
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  },
+  "scripts": {
+    "build": "cargo build --release --target wasm32-wasip1 && cp target/wasm32-wasip1/release/ste-lint.wasm ste-lint.wasm",
+    "prepack": "npm run build",
+    "test": "cargo test && npm run build && node --test test/*.test.js"
+  }
+}

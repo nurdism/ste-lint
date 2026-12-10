@@ -1,0 +1,20 @@
+[package]
+name = "ste-lint"
+version = "0.1.0"
+description = "ASD-STE100 Simplified Technical English checker for Markdown documentation"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "ste-lint"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

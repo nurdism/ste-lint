@@ -1,0 +1,8 @@
+/target/
+/node_modules/
+/.local/
+/ste-lint.wasm
+*.tgz
+# The ASD-STE100 dictionary is ASD's copyright. Never commit it.
+ste-dictionary.tsv
+*.tsv
