@@ -8,7 +8,7 @@
 use crate::dict::Dictionary;
 use crate::md::{Block, Kind};
 use crate::text::{self, Token};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -35,6 +35,7 @@ pub struct Finding {
     pub excerpt: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     /// Rule 5.1 gives 20 words for a procedure.
     pub procedural_words: usize,
@@ -54,23 +55,198 @@ impl Default for Limits {
     }
 }
 
+/// The level that the configuration gives a rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Off,
+    Warning,
+    Error,
+}
+
+impl Level {
+    pub fn label(self) -> &'static str {
+        match self {
+            Level::Off => "off",
+            Level::Warning => "warning",
+            Level::Error => "error",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Level> {
+        match text.to_ascii_lowercase().as_str() {
+            "off" | "0" => Some(Level::Off),
+            "warn" | "warning" | "1" => Some(Level::Warning),
+            "error" | "2" => Some(Level::Error),
+            _ => None,
+        }
+    }
+}
+
+/// One rule that the checker can report.
+pub struct RuleInfo {
+    pub id: &'static str,
+    /// The level when the configuration gives none.
+    pub default: &'static str,
+    pub subject: &'static str,
+}
+
+/// Each rule that the checker can report, in the sequence of ASD-STE100.
+pub const RULES: &[RuleInfo] = &[
+    RuleInfo {
+        id: "STE-1.1",
+        default: "error",
+        subject: "The dictionary has no approval for the word",
+    },
+    RuleInfo {
+        id: "STE-1.5",
+        default: "warning",
+        subject: "The word is not in the dictionary, thus it can be a technical noun",
+    },
+    RuleInfo {
+        id: "STE-1.6",
+        default: "warning",
+        subject: "The dictionary gives the word as a technical noun, and not as a verb",
+    },
+    RuleInfo {
+        id: "STE-1.14",
+        default: "error",
+        subject: "British English spelling, and not American English spelling",
+    },
+    RuleInfo {
+        id: "STE-3.4",
+        default: "error",
+        subject: "An auxiliary verb makes a tense that is not approved",
+    },
+    RuleInfo {
+        id: "STE-3.5",
+        default: "error",
+        subject: "The \"-ing\" form makes a progressive tense",
+    },
+    RuleInfo {
+        id: "STE-3.6",
+        default: "error",
+        subject: "The passive voice with a known agent (with no agent: a warning, only with voice)",
+    },
+    RuleInfo {
+        id: "STE-4.2",
+        default: "error",
+        subject: "A contraction",
+    },
+    RuleInfo {
+        id: "STE-5.1",
+        default: "error",
+        subject: "A procedural sentence that is too long",
+    },
+    RuleInfo {
+        id: "STE-6.3",
+        default: "error",
+        subject: "A descriptive sentence that is too long",
+    },
+    RuleInfo {
+        id: "STE-6.6",
+        default: "error",
+        subject: "A paragraph that has too many sentences",
+    },
+    RuleInfo {
+        id: "STE-8.1",
+        default: "error",
+        subject: "A semicolon",
+    },
+    RuleInfo {
+        id: "STE-GR-6",
+        default: "error",
+        subject: "A Latin abbreviation",
+    },
+    RuleInfo {
+        id: "STE-GR-7",
+        default: "error",
+        subject: "Language that is not gender neutral",
+    },
+    RuleInfo {
+        id: "LONG-DASH",
+        default: "off",
+        subject: "A long dash (U+2014)",
+    },
+    RuleInfo {
+        id: "WORD",
+        default: "error",
+        subject: "A word that the \"words\" list of the configuration does not permit",
+    },
+];
+
+/// The identifier of the rule that `name` names, or `None`. The test ignores
+/// case, and the "STE-" prefix is optional: "1.5", "ste-1.5", and "STE-1.5"
+/// all give "STE-1.5".
+pub fn rule_id(name: &str) -> Option<&'static str> {
+    let upper = name.trim().to_ascii_uppercase();
+    let full = if upper.starts_with(|c: char| c.is_ascii_digit()) || upper.starts_with("GR-") {
+        format!("STE-{upper}")
+    } else {
+        upper
+    };
+    RULES.iter().map(|r| r.id).find(|id| *id == full)
+}
+
+/// The levels that apply when the configuration gives none. A rule that is
+/// not in the map keeps the severity that the checker gives it.
+pub fn default_levels() -> BTreeMap<&'static str, Level> {
+    BTreeMap::from([("LONG-DASH", Level::Off)])
+}
+
+/// The severity of `finding` after the levels in `levels`, or `None` when
+/// the rule is off.
+pub fn resolve(finding: &Finding, levels: &BTreeMap<&'static str, Level>) -> Option<Severity> {
+    match levels.get(finding.rule) {
+        Some(Level::Off) => None,
+        Some(Level::Warning) => Some(Severity::Warning),
+        Some(Level::Error) => Some(Severity::Error),
+        None => Some(finding.severity),
+    }
+}
+
+/// The word lists of the rules. The configuration can add to them and remove
+/// from them.
+#[derive(Debug, Clone)]
+pub struct Lists {
+    /// Rule 4.2.
+    pub contractions: BTreeSet<String>,
+    /// GR-6: each abbreviation without its periods, and the plain words.
+    pub latin: BTreeMap<String, String>,
+    /// GR-7.
+    pub gendered: BTreeSet<String>,
+    /// Rule 1.14: each British spelling, and the American spelling.
+    pub spelling: BTreeMap<String, String>,
+}
+
+impl Default for Lists {
+    fn default() -> Self {
+        let set = |words: &[&str]| words.iter().map(|w| w.to_string()).collect();
+        let map = |pairs: &[(&str, &str)]| pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        Lists {
+            contractions: set(CONTRACTIONS),
+            latin: map(LATIN),
+            gendered: set(GENDERED),
+            spelling: map(BRITISH),
+        }
+    }
+}
+
 pub struct Checker<'a> {
     pub dict: &'a Dictionary,
-    /// The technical nouns and technical verbs of the `--terms` file.
-    /// Rules 1.5, 1.6, and 1.12 permit these words.
+    /// The technical nouns and technical verbs of the terms files and the
+    /// configuration. Rules 1.5, 1.6, and 1.12 permit these words.
     pub technical: &'a HashSet<String>,
+    pub lists: &'a Lists,
+    /// The words that the configuration does not permit, each with the word
+    /// to use. A key can hold more than one word, such as "in order to".
+    pub words: &'a BTreeMap<String, String>,
     pub limits: Limits,
     /// True when the file uses the procedural sentence limit.
     pub procedural: bool,
-    /// True when an unknown word is an error and not a warning.
-    pub strict: bool,
     /// True when the checker reports a passive voice construction that has no
     /// agent. Rule 3.3 permits a past participle as an adjective, thus such a
     /// construction is correct much more frequently than it is incorrect.
     pub voice: bool,
-    /// True when the long dash (U+2014) is an error. ASD-STE100 does not name
-    /// it, thus the checker reports it only with `--no-long-dash`.
-    pub long_dash: bool,
 }
 
 /// Contractions are not permitted (rule 4.2).
@@ -279,8 +455,9 @@ impl Checker<'_> {
         }
 
         // The long dash joins two sentences as a semicolon does (rule 8.1),
-        // but ASD-STE100 does not name it. Thus it is an option.
-        if self.long_dash && block.text.contains('\u{2014}') {
+        // but ASD-STE100 does not name it. Thus its level is "off" by default,
+        // and `resolve` removes the finding.
+        if block.text.contains('\u{2014}') {
             out.push(Finding {
                 rule: "LONG-DASH",
                 severity: Severity::Error,
@@ -313,6 +490,11 @@ impl Checker<'_> {
                 continue;
             }
             let phrase = group.iter().map(|t| t.word.as_str()).collect::<Vec<_>>().join(" ");
+            if let Some(replacement) = self.words.get(&phrase) {
+                let raw = group.iter().map(|t| t.raw.as_str()).collect::<Vec<_>>().join(" ");
+                out.push(word_finding(block, &raw, replacement));
+                return len;
+            }
             if self.technical.contains(&phrase) {
                 return len;
             }
@@ -345,14 +527,23 @@ impl Checker<'_> {
             }
             let token = &tokens[i];
             i += 1;
-            if token.opaque || self.technical.contains(&token.word) {
+            if token.opaque {
                 continue;
             }
             let word = token.word.as_str();
             let bare = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '-');
 
+            // The configuration can forbid a word, also an approved word.
+            if let Some(replacement) = self.words.get(bare) {
+                out.push(word_finding(block, &token.raw, replacement));
+                continue;
+            }
+            if self.technical.contains(&token.word) {
+                continue;
+            }
+
             // Rule 4.2: a contraction is not permitted.
-            if CONTRACTIONS.contains(&bare) {
+            if self.lists.contractions.contains(bare) {
                 out.push(Finding {
                     rule: "STE-4.2",
                     severity: Severity::Error,
@@ -365,7 +556,7 @@ impl Checker<'_> {
 
             // GR-6: a Latin abbreviation is not recommended.
             let no_dots = bare.replace('.', "");
-            if let Some((_, plain)) = LATIN.iter().find(|(l, _)| *l == no_dots) {
+            if let Some(plain) = self.lists.latin.get(&no_dots) {
                 out.push(Finding {
                     rule: "STE-GR-6",
                     severity: Severity::Error,
@@ -377,7 +568,7 @@ impl Checker<'_> {
             }
 
             // GR-7: gender-specific language is not permitted.
-            if GENDERED.contains(&bare) {
+            if self.lists.gendered.contains(bare) {
                 out.push(Finding {
                     rule: "STE-GR-7",
                     severity: Severity::Error,
@@ -389,7 +580,7 @@ impl Checker<'_> {
             }
 
             // Rule 1.14: use American English spelling.
-            if let Some((_, american)) = BRITISH.iter().find(|(b, _)| *b == bare) {
+            if let Some(american) = self.lists.spelling.get(bare) {
                 out.push(Finding {
                     rule: "STE-1.14",
                     severity: Severity::Error,
@@ -457,14 +648,10 @@ impl Checker<'_> {
         if !self.dict.is_known(bare) {
             out.push(Finding {
                 rule: "STE-1.5",
-                severity: if self.strict {
-                    Severity::Error
-                } else {
-                    Severity::Warning
-                },
+                severity: Severity::Warning,
                 line: block.line,
                 message: format!(
-                    "\"{}\" is not in the dictionary, add it to the technical noun list or replace it",
+                    "\"{}\" is not in the dictionary, add it to the technical terms or replace it",
                     token.raw
                 ),
                 excerpt: token.raw.clone(),
@@ -572,6 +759,21 @@ impl Checker<'_> {
     }
 }
 
+fn word_finding(block: &Block, raw: &str, replacement: &str) -> Finding {
+    let message = if replacement.is_empty() {
+        format!("\"{raw}\" is not permitted in this project")
+    } else {
+        format!("\"{raw}\" is not permitted in this project, use: {replacement}")
+    };
+    Finding {
+        rule: "WORD",
+        severity: Severity::Error,
+        line: block.line,
+        message,
+        excerpt: raw.to_string(),
+    }
+}
+
 fn first_words(text: &str, count: usize) -> String {
     let words: Vec<&str> = text.split_whitespace().take(count).collect();
     let joined = words.join(" ");
@@ -631,16 +833,35 @@ mod tests {
         .map(|s| s.to_string())
         .collect();
         let doc = md::parse(source);
+        let lists = Lists::default();
+        let words = BTreeMap::from([
+            ("utilise".to_string(), "use".to_string()),
+            ("in order to".to_string(), "to".to_string()),
+        ]);
         let checker = Checker {
             dict: &dict,
             technical: &technical,
+            lists: &lists,
+            words: &words,
             limits: Limits::default(),
             procedural: doc.procedural,
-            strict,
             voice: true,
-            long_dash,
         };
-        doc.blocks.iter().flat_map(|b| checker.check_block(b)).collect()
+        let mut levels = default_levels();
+        if strict {
+            levels.insert("STE-1.5", Level::Error);
+        }
+        if long_dash {
+            levels.insert("LONG-DASH", Level::Error);
+        }
+        doc.blocks
+            .iter()
+            .flat_map(|b| checker.check_block(b))
+            .filter_map(|mut f| {
+                f.severity = resolve(&f, &levels)?;
+                Some(f)
+            })
+            .collect()
     }
 
     fn has(findings: &[Finding], rule: &str) -> bool {
@@ -835,6 +1056,26 @@ mod tests {
         let out = check("The shader reads the buffer.\n", true);
         let f = out.iter().find(|f| f.rule == "STE-1.5").expect("a word finding");
         assert_eq!(f.severity, Severity::Error);
+    }
+
+    #[test]
+    fn reports_a_word_of_the_configuration() {
+        let out = check("Utilise the server in order to send the data.\n", false);
+        let words: Vec<&str> = out
+            .iter()
+            .filter(|f| f.rule == "WORD")
+            .map(|f| f.excerpt.as_str())
+            .collect();
+        assert_eq!(words, ["Utilise", "in order to"], "{out:?}");
+    }
+
+    #[test]
+    fn names_a_rule_in_each_form() {
+        assert_eq!(rule_id("1.5"), Some("STE-1.5"));
+        assert_eq!(rule_id("ste-gr-7"), Some("STE-GR-7"));
+        assert_eq!(rule_id("gr-6"), Some("STE-GR-6"));
+        assert_eq!(rule_id("long-dash"), Some("LONG-DASH"));
+        assert_eq!(rule_id("9.9"), None);
     }
 
     #[test]

@@ -4,13 +4,25 @@
   "description": "ASD-STE100 Simplified Technical English checker for Markdown documentation",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/config.d.ts",
+      "default": "./lib/config.js"
+    },
+    "./schema.json": "./schema.json",
+    "./package.json": "./package.json"
+  },
+  "types": "./lib/config.d.ts",
   "bin": {
     "ste-lint": "bin/ste-lint.js"
   },
   "files": [
     "bin",
     "lib",
-    "ste-lint.wasm"
+    "ste-lint.wasm",
+    "schema.json",
+    "docs",
+    "skills"
   ],
   "engines": {
     "node": ">=20"

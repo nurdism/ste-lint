@@ -35,16 +35,22 @@ pub const PROCEDURAL_MARKER: &str = "<!-- ste: procedural -->";
 /// the end marker.
 pub const IGNORE_START: &str = "<!-- ste: ignore -->";
 pub const IGNORE_END: &str = "<!-- ste: end-ignore -->";
+/// The start of the marker that turns rules off for the full file:
+/// `<!-- ste: disable STE-1.5, STE-GR-7 -->`.
+pub const DISABLE_START: &str = "<!-- ste: disable";
 
 pub struct Document {
     pub blocks: Vec<Block>,
     /// True when the file asks for the procedural sentence limit.
     pub procedural: bool,
+    /// The rule names of each disable marker, as the writer typed them.
+    pub disabled: Vec<String>,
 }
 
 pub fn parse(source: &str) -> Document {
     let mut blocks = Vec::new();
     let mut procedural = false;
+    let mut disabled = Vec::new();
     let mut ignoring = false;
     let mut in_code = false;
     let mut fence = String::new();
@@ -99,6 +105,17 @@ pub fn parse(source: &str) -> Document {
         }
         if trimmed.contains(PROCEDURAL_MARKER) {
             procedural = true;
+        }
+        // The disable marker must start the line. Thus a marker in inline
+        // code, for example in a table that tells about the markers, is text.
+        if let Some(rest) = trimmed.strip_prefix(DISABLE_START) {
+            let names = rest.split("-->").next().unwrap_or("");
+            disabled.extend(
+                names
+                    .split(|c: char| c == ',' || c.is_whitespace())
+                    .filter(|n| !n.is_empty())
+                    .map(String::from),
+            );
         }
         if ignoring {
             i += 1;
@@ -156,7 +173,11 @@ pub fn parse(source: &str) -> Document {
     }
 
     flush_paragraph(&mut para, &mut kind, &mut blocks);
-    Document { blocks, procedural }
+    Document {
+        blocks,
+        procedural,
+        disabled,
+    }
 }
 
 fn push(blocks: &mut Vec<Block>, kind: Kind, line: usize, raw: &str) {
@@ -463,7 +484,8 @@ mod tests {
 
     #[test]
     fn a_marker_in_a_code_block_is_not_a_marker() {
-        let doc = parse("```markdown\n<!-- ste: procedural -->\n```\n\nThe text.\n");
+        let doc = parse("```markdown\n<!-- ste: procedural -->\n<!-- ste: disable STE-1.5 -->\n```\n\nThe text.\n");
+        assert!(doc.disabled.is_empty());
         assert!(!doc.procedural);
         assert_eq!(doc.blocks.len(), 1);
     }
@@ -473,5 +495,13 @@ mod tests {
         let doc = parse("One.\n\n<!-- ste: ignore -->\nTwo.\n<!-- ste: end-ignore -->\n\nThree.\n");
         let texts: Vec<&str> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
         assert_eq!(texts, vec!["One.", "Three."]);
+    }
+
+    #[test]
+    fn reads_a_disable_marker() {
+        let doc = parse("<!-- ste: disable STE-1.5, gr-7 LONG-DASH -->\n\nThe text.\n");
+        assert_eq!(doc.disabled, ["STE-1.5", "gr-7", "LONG-DASH"]);
+        let doc = parse("| `<!-- ste: disable STE-1.5 -->` | The effect |\n");
+        assert!(doc.disabled.is_empty());
     }
 }

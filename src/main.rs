@@ -4,13 +4,16 @@
 //! `README.md` gives the rules that this tool applies, and the rules that a
 //! person must check.
 
+mod config;
 mod dict;
+mod json;
 mod md;
 mod rules;
 mod text;
 
+use config::{Config, Format, Pattern};
 use dict::Dictionary;
-use rules::{Checker, Finding, Limits, Severity};
+use rules::{Checker, Finding, Level, Severity};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -23,29 +26,45 @@ USAGE:
     ste-lint [OPTIONS] <PATH>...
 
 ARGS:
-    <PATH>...    Markdown files, or directories to search for them (default: .)
+    <PATH>...    Markdown files, or directories to search for them
+                 (default: the \"paths\" of the configuration, or .)
 
 COMMANDS:
     ste-lint extract <SPEC.pdf> [-o FILE]
                         Make the dictionary file from your copy of the
                         ASD-STE100 Issue 9 specification (default FILE:
                         ste-dictionary.tsv)
+    ste-lint init [--json|--js|--ts]
+                        Write a configuration file in the current directory
 
 OPTIONS:
+    --config <FILE>     The configuration file. Without it: the first
+                        .stelintrc, .stelintrc.{json,jsonc,js,mjs,cjs,ts,mts,cts},
+                        ste-lint.config.*, or \"ste-lint\" key of package.json in
+                        the current directory or a parent directory
+    --no-config         Do not read a configuration file
+    --print-config      Print the configuration that applies, as JSON, and stop
+    --list-rules        Print each rule, its default level, and its subject
     --dictionary <FILE> The dictionary file. Without it: the file in the
-                        STE_LINT_DICTIONARY variable, or ste-dictionary.tsv
-    --strict            Report an unknown word as an error, not a warning
+                        STE_LINT_DICTIONARY variable, the \"dictionary\" of the
+                        configuration, or ste-dictionary.tsv
+    --terms <FILE>      A technical term list (repeat for more)
+    --rule <RULE>=<LEVEL>
+                        Set the level of a rule: off, warning, or error
+                        (repeat for more). Example: --rule STE-1.5=off
+    --strict            Report an unknown word as an error (--rule STE-1.5=error)
     --voice             Report a passive voice construction that has no agent.
                         Rule 3.3 permits a past participle as an adjective, thus
                         most of these reports are correct text. Use this option
                         for a review of the voice alone.
+    --no-long-dash      Report the long dash (U+2014) as an error
+                        (--rule LONG-DASH=error)
+    --procedural        Apply the procedural sentence limit to each file
     --warnings-as-errors
                         Give a failure exit code when only warnings occur
-    --terms <FILE>      The technical noun list. Without it, no technical noun is known
-    --no-long-dash      Report the long dash (U+2014) as an error. It joins two
-                        sentences as a semicolon does, but ASD-STE100 does not
-                        name it
-    --exclude <PATH>    Do not check the files in this directory (repeat for more)
+    --exclude <PATH>    Do not check this file or directory, or the paths that
+                        this glob matches (repeat for more)
+    --format <FORMAT>   text (default), json, or github
     --quiet             Print only the summary
     --stats             Print the dictionary size and stop
     -h, --help          Print this text
@@ -55,34 +74,32 @@ OPTIONS:
 /// extract` writes this file by default.
 const DEFAULT_DICTIONARY: &str = "ste-dictionary.tsv";
 
+#[derive(Default)]
 struct Options {
     paths: Vec<PathBuf>,
+    config: Option<PathBuf>,
+    no_config: bool,
+    print_config: bool,
+    list_rules: bool,
     dictionary: Option<PathBuf>,
-    long_dash: bool,
-    terms: Option<PathBuf>,
-    excludes: Vec<PathBuf>,
+    terms: Vec<PathBuf>,
+    rules: Vec<(&'static str, Level)>,
+    excludes: Vec<String>,
+    format: Option<Format>,
     strict: bool,
     voice: bool,
+    long_dash: bool,
+    procedural: bool,
     warnings_as_errors: bool,
     quiet: bool,
     stats: bool,
 }
 
 fn parse_args() -> Result<Options, String> {
-    let mut opts = Options {
-        paths: Vec::new(),
-        dictionary: None,
-        long_dash: false,
-        terms: None,
-        excludes: Vec::new(),
-        strict: false,
-        voice: false,
-        warnings_as_errors: false,
-        quiet: false,
-        stats: false,
-    };
+    let mut opts = Options::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
+        let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
         match arg.as_str() {
             "-h" | "--help" => {
                 let mut report = Report::new();
@@ -95,17 +112,27 @@ fn parse_args() -> Result<Options, String> {
             "--quiet" => opts.quiet = true,
             "--stats" => opts.stats = true,
             "--no-long-dash" => opts.long_dash = true,
-            "--dictionary" => {
-                let value = args.next().ok_or("--dictionary needs a file path")?;
-                opts.dictionary = Some(PathBuf::from(value));
+            "--procedural" => opts.procedural = true,
+            "--no-config" => opts.no_config = true,
+            "--print-config" => opts.print_config = true,
+            "--list-rules" => opts.list_rules = true,
+            "--config" => opts.config = Some(PathBuf::from(value("--config")?)),
+            "--dictionary" => opts.dictionary = Some(PathBuf::from(value("--dictionary")?)),
+            "--terms" => opts.terms.push(PathBuf::from(value("--terms")?)),
+            "--exclude" => opts.excludes.push(value("--exclude")?),
+            "--format" => {
+                let text = value("--format")?;
+                opts.format =
+                    Some(Format::parse(&text).ok_or(format!("--format: \"{text}\" is not text, json, or github"))?);
             }
-            "--terms" => {
-                let value = args.next().ok_or("--terms needs a file path")?;
-                opts.terms = Some(PathBuf::from(value));
-            }
-            "--exclude" => {
-                let value = args.next().ok_or("--exclude needs a path")?;
-                opts.excludes.push(PathBuf::from(value));
+            "--rule" => {
+                let text = value("--rule")?;
+                let (name, level) = text
+                    .split_once('=')
+                    .ok_or(format!("--rule: \"{text}\" is not RULE=LEVEL"))?;
+                let id = rules::rule_id(name).ok_or(format!("--rule: \"{name}\" is not a rule, see --list-rules"))?;
+                let level = Level::parse(level).ok_or(format!("--rule: \"{level}\" is not off, warning, or error"))?;
+                opts.rules.push((id, level));
             }
             other if other.starts_with('-') => {
                 return Err(format!("unknown option: {other}"));
@@ -113,10 +140,67 @@ fn parse_args() -> Result<Options, String> {
             other => opts.paths.push(PathBuf::from(other)),
         }
     }
-    if opts.paths.is_empty() && !opts.stats {
-        opts.paths.push(PathBuf::from("."));
-    }
     Ok(opts)
+}
+
+/// Reads the configuration: from `--config`, or from the Node command, which
+/// finds the file and gives it as JSON.
+fn load_config(opts: &Options, cwd: &Path) -> Result<Config, String> {
+    if opts.no_config {
+        return Ok(Config::default());
+    }
+    let (text, source) = if let Some(file) = &opts.config {
+        let file = config::absolute(cwd, file);
+        let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        (text, file)
+    } else if let Ok(text) = std::env::var("STE_LINT_CONFIG_JSON") {
+        let source = std::env::var_os("STE_LINT_CONFIG_PATH")
+            .map(|p| config::absolute(cwd, Path::new(&p)))
+            .unwrap_or_else(|| cwd.join("(configuration)"));
+        (text, source)
+    } else {
+        return Ok(Config::default());
+    };
+    let base = source.parent().unwrap_or(cwd).to_path_buf();
+    let value = json::parse(&text).map_err(|e| format!("{}: {e}", source.display()))?;
+    Config::from_json(&value, &base, Some(source.clone())).map_err(|e| format!("{}: {e}", source.display()))
+}
+
+/// Puts the options of the command line over the configuration.
+fn apply_options(config: &mut Config, opts: &Options, cwd: &Path) {
+    if opts.strict {
+        config.strict = true;
+        config.rules.insert("STE-1.5", Level::Error);
+    }
+    if opts.long_dash {
+        config.rules.insert("LONG-DASH", Level::Error);
+    }
+    config.rules.extend(opts.rules.iter().copied());
+    config.voice |= opts.voice;
+    config.procedural |= opts.procedural;
+    config.warnings_as_errors |= opts.warnings_as_errors;
+    config.quiet |= opts.quiet;
+    if let Some(format) = opts.format {
+        config.format = format;
+    }
+    config
+        .exclude
+        .extend(opts.excludes.iter().map(|p| Pattern::new(p, cwd)));
+    config
+        .terms_files
+        .extend(opts.terms.iter().map(|p| config::absolute(cwd, p)));
+    if let Some(dictionary) = &opts.dictionary {
+        config.dictionary = Some(config::absolute(cwd, dictionary));
+    } else if let Some(dictionary) = std::env::var_os("STE_LINT_DICTIONARY") {
+        config.dictionary = Some(config::absolute(cwd, Path::new(&dictionary)));
+    } else if config.dictionary.is_none() {
+        config.dictionary = Some(cwd.join(DEFAULT_DICTIONARY));
+    }
+    if !opts.paths.is_empty() {
+        config.paths = opts.paths.clone();
+    } else if config.paths.is_empty() {
+        config.paths = vec![PathBuf::from(".")];
+    }
 }
 
 fn main() -> ExitCode {
@@ -141,11 +225,33 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
 
-    let dictionary_path = opts
+    let mut report = Report::new();
+    if opts.list_rules {
+        for rule in rules::RULES {
+            report.line(format_args!("{:<10} {:<8} {}", rule.id, rule.default, rule.subject));
+        }
+        return report.finish(0).into();
+    }
+
+    let mut config = match load_config(&opts, &cwd) {
+        Ok(config) => config,
+        Err(message) => {
+            eprintln!("ste-lint: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    apply_options(&mut config, &opts, &cwd);
+
+    if opts.print_config {
+        report.line(format_args!("{}", json::pretty(&config.to_json())));
+        return report.finish(0).into();
+    }
+
+    let dictionary_path = config
         .dictionary
         .clone()
-        .or_else(|| std::env::var_os("STE_LINT_DICTIONARY").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from(DEFAULT_DICTIONARY));
     let dictionary = match Dictionary::load(&dictionary_path) {
         Ok(dictionary) => dictionary,
@@ -156,7 +262,6 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let mut report = Report::new();
     if opts.stats {
         report.line(format_args!(
             "ASD-STE100 Issue 9 dictionary: {} entries, {} approved",
@@ -166,21 +271,26 @@ fn main() -> ExitCode {
         return report.finish(0).into();
     }
 
-    let technical = match opts.terms.as_deref().map_or(Ok(HashSet::new()), load_terms) {
-        Ok(terms) => terms,
-        Err(message) => {
+    let mut technical = HashSet::new();
+    for term in &config.terms {
+        add_term(&mut technical, term);
+    }
+    for file in &config.terms_files {
+        if let Err(message) = load_terms(file, &mut technical) {
             eprintln!("ste-lint: {message}");
             return ExitCode::from(2);
         }
-    };
+    }
+
     let mut files = Vec::new();
-    for path in &opts.paths {
-        if let Err(message) = collect(path, &opts.excludes, &mut files) {
+    for path in &config.paths {
+        if let Err(message) = collect(path, &cwd, &config, true, &mut files) {
             eprintln!("ste-lint: {message}");
             return ExitCode::from(2);
         }
     }
     files.sort();
+    files.dedup();
 
     if files.is_empty() {
         eprintln!("ste-lint: no Markdown file found");
@@ -189,59 +299,122 @@ fn main() -> ExitCode {
 
     let mut errors = 0usize;
     let mut warnings = 0usize;
+    let mut reported: Vec<(String, Finding)> = Vec::new();
 
-    for file in &files {
-        let source = match std::fs::read_to_string(file) {
+    for (shown, absolute) in &files {
+        let source = match std::fs::read_to_string(absolute) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("ste-lint: cannot read {}: {e}", file.display());
+                eprintln!("ste-lint: cannot read {shown}: {e}");
                 errors += 1;
                 continue;
             }
         };
         let doc = md::parse(&source);
+        let mut settings = config.for_file(&config::slashes(absolute));
+        for name in &doc.disabled {
+            match rules::rule_id(name) {
+                Some(id) => {
+                    settings.rules.insert(id, Level::Off);
+                }
+                None => eprintln!("ste-lint: {shown}: \"{name}\" in a disable marker is not a rule"),
+            }
+        }
         let checker = Checker {
             dict: &dictionary,
             technical: &technical,
-            limits: Limits::default(),
-            procedural: doc.procedural,
-            strict: opts.strict,
-            voice: opts.voice,
-            long_dash: opts.long_dash,
+            lists: &config.lists,
+            words: &config.words,
+            limits: settings.limits,
+            procedural: doc.procedural || settings.procedural,
+            voice: settings.voice,
         };
-        let mut findings: Vec<Finding> = doc.blocks.iter().flat_map(|block| checker.check_block(block)).collect();
+        let mut findings: Vec<Finding> = doc
+            .blocks
+            .iter()
+            .flat_map(|block| checker.check_block(block))
+            .filter_map(|mut f| {
+                f.severity = rules::resolve(&f, &settings.rules)?;
+                Some(f)
+            })
+            .collect();
         findings.sort_by_key(|f| (f.line, f.rule));
 
-        for finding in &findings {
+        for finding in findings {
             match finding.severity {
                 Severity::Error => errors += 1,
                 Severity::Warning => warnings += 1,
             }
-            if !opts.quiet {
-                report.line(format_args!(
-                    "{}:{}: {}: [{}] {}\n    {}",
-                    file.display(),
+            match config.format {
+                Format::Text if !config.quiet => report.line(format_args!(
+                    "{shown}:{}: {}: [{}] {}\n    {}",
                     finding.line,
                     finding.severity.label(),
                     finding.rule,
                     finding.message,
                     finding.excerpt
-                ));
+                )),
+                Format::Github if !config.quiet => report.line(format_args!(
+                    "::{} file={},line={},title={}::{}",
+                    if finding.severity == Severity::Error {
+                        "error"
+                    } else {
+                        "warning"
+                    },
+                    github_property(shown),
+                    finding.line,
+                    github_property(&format!("ste-lint {}", finding.rule)),
+                    github_data(&format!("{} ({})", finding.message, finding.excerpt))
+                )),
+                Format::Json => reported.push((shown.clone(), finding)),
+                _ => {}
             }
         }
     }
 
-    report.line(format_args!(
-        "\nste-lint: {} file(s), {errors} error(s), {warnings} warning(s)",
-        files.len()
-    ));
+    if config.format == Format::Json {
+        let findings = reported
+            .iter()
+            .map(|(file, f)| {
+                let mut o = json::Object::new();
+                o.insert("file".into(), json::Value::Str(file.clone()));
+                o.insert("line".into(), json::Value::Int(f.line as i64));
+                o.insert("severity".into(), json::Value::Str(f.severity.label().into()));
+                o.insert("rule".into(), json::Value::Str(f.rule.into()));
+                o.insert("message".into(), json::Value::Str(f.message.clone()));
+                o.insert("excerpt".into(), json::Value::Str(f.excerpt.clone()));
+                json::Value::Object(o)
+            })
+            .collect();
+        let mut root = json::Object::new();
+        root.insert("files".into(), json::Value::Int(files.len() as i64));
+        root.insert("errors".into(), json::Value::Int(errors as i64));
+        root.insert("warnings".into(), json::Value::Int(warnings as i64));
+        root.insert("findings".into(), json::Value::Array(findings));
+        report.line(format_args!("{}", json::pretty(&json::Value::Object(root))));
+    } else {
+        report.line(format_args!(
+            "\nste-lint: {} file(s), {errors} error(s), {warnings} warning(s)",
+            files.len()
+        ));
+    }
 
-    let code = if errors > 0 || (opts.warnings_as_errors && warnings > 0) {
+    let code = if errors > 0 || (config.warnings_as_errors && warnings > 0) {
         1
     } else {
         0
     };
     report.finish(code).into()
+}
+
+/// A value for a property of a GitHub Actions workflow command.
+fn github_property(text: &str) -> String {
+    github_data(text).replace(':', "%3A").replace(',', "%2C")
+}
+
+/// The message of a GitHub Actions workflow command.
+fn github_data(text: &str) -> String {
+    text.replace('%', "%25").replace('\r', "%0D").replace('\n', "%0A")
 }
 
 /// The report on stdout.
@@ -285,54 +458,84 @@ impl Report {
     }
 }
 
-/// Adds each Markdown file at `path`, or under it, to `out`. A path that can
-/// not be read is an error, so a mistyped path does not pass with no check.
-fn collect(path: &Path, excludes: &[PathBuf], out: &mut Vec<PathBuf>) -> Result<(), String> {
-    if excludes.iter().any(|e| path.starts_with(e)) {
+/// Adds each Markdown file at `path`, or under it, to `out`, as the path to
+/// show and the absolute path. A path that can not be read is an error, so a
+/// mistyped path does not pass with no check. A file that the command line
+/// names is checked, whatever its extension.
+fn collect(
+    path: &Path,
+    cwd: &Path,
+    config: &Config,
+    named: bool,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), String> {
+    let absolute = config::absolute(cwd, path);
+    if config.is_excluded(&config::slashes(&absolute)) {
         return Ok(());
     }
     if path.is_file() {
-        if path.extension().is_some_and(|e| e == "md") {
-            out.push(path.to_path_buf());
+        if named || config.has_extension(path) {
+            let shown = match absolute.strip_prefix(cwd) {
+                Ok(relative) if path.is_absolute() => relative.to_path_buf(),
+                _ => path.to_path_buf(),
+            };
+            let shown: PathBuf = shown
+                .components()
+                .filter(|c| *c != std::path::Component::CurDir)
+                .collect();
+            out.push((config::slashes(&shown), absolute));
         }
         return Ok(());
     }
     let cannot_read = |e: std::io::Error| format!("cannot read {}: {e}", path.display());
     for entry in std::fs::read_dir(path).map_err(cannot_read)? {
         let entry = entry.map_err(cannot_read)?;
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.') || name == "target" || name == "node_modules" {
+        let child = entry.path();
+        if child.is_dir() && config.skips_dir(&entry.file_name().to_string_lossy()) {
             continue;
         }
-        collect(&entry.path(), excludes, out)?;
+        collect(&child, cwd, config, false, out)?;
     }
     Ok(())
 }
 
-/// Reads the technical noun list. Rules 1.5, 1.6, and 1.12 permit a technical
+/// Adds a technical term, and its plural form.
+fn add_term(out: &mut HashSet<String>, term: &str) {
+    let term = term.trim().to_lowercase();
+    if term.is_empty() {
+        return;
+    }
+    // A technical noun also occurs in its plural form.
+    if !term.ends_with('s') {
+        out.insert(format!("{term}s"));
+    }
+    out.insert(term);
+}
+
+/// Reads a technical term list. Rules 1.5, 1.6, and 1.12 permit a technical
 /// noun and a technical verb that the dictionary does not hold.
-fn load_terms(path: &Path) -> Result<HashSet<String>, String> {
-    let mut out = HashSet::new();
+fn load_terms(path: &Path, out: &mut HashSet<String>) -> Result<(), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     for line in text.lines() {
-        let term = line.split('#').next().unwrap_or("").trim().to_lowercase();
-        if term.is_empty() {
-            continue;
-        }
-        out.insert(term.clone());
-        // A technical noun also occurs in its plural form.
-        if !term.ends_with('s') {
-            out.insert(format!("{term}s"));
-        }
+        add_term(out, line.split('#').next().unwrap_or(""));
     }
-    Ok(out)
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::{collect, load_terms};
-    use std::path::PathBuf;
+    use crate::config::{Config, Pattern};
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+
+    fn files(root: &Path, config: &Config) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        collect(root, Path::new("/"), config, true, &mut out).unwrap();
+        let mut paths: Vec<PathBuf> = out.into_iter().map(|(_, p)| p).collect();
+        paths.sort();
+        paths
+    }
 
     #[test]
     fn collect_skips_an_excluded_directory() {
@@ -341,27 +544,26 @@ mod tests {
         std::fs::write(root.join("a.md"), "x").unwrap();
         std::fs::write(root.join("books/b.md"), "x").unwrap();
 
-        let mut files = Vec::new();
-        collect(&root, &[root.join("books")], &mut files).unwrap();
-        assert_eq!(files, vec![root.join("a.md")]);
-
-        let mut all: Vec<PathBuf> = Vec::new();
-        collect(&root, &[], &mut all).unwrap();
-        assert_eq!(all.len(), 2);
+        let mut config = Config::default();
+        assert_eq!(files(&root, &config).len(), 2);
+        config.exclude.push(Pattern::new("books", &root));
+        assert_eq!(files(&root, &config), vec![root.join("a.md")]);
+        config.exclude = vec![Pattern::new("**/b.md", &root)];
+        assert_eq!(files(&root, &config), vec![root.join("a.md")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn collect_stops_on_a_path_that_is_not_there() {
         let missing = std::env::temp_dir().join(format!("ste-lint-missing-{}", std::process::id()));
-        let error = collect(&missing, &[], &mut Vec::new()).unwrap_err();
+        let error = collect(&missing, Path::new("/"), &Config::default(), true, &mut Vec::new()).unwrap_err();
         assert!(error.contains("cannot read"), "{error}");
     }
 
     #[test]
     fn load_terms_stops_on_a_file_that_is_not_there() {
         let missing = std::env::temp_dir().join(format!("ste-lint-terms-{}.txt", std::process::id()));
-        let error = load_terms(&missing).unwrap_err();
+        let error = load_terms(&missing, &mut HashSet::new()).unwrap_err();
         assert!(error.contains("cannot read"), "{error}");
     }
 }

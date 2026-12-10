@@ -43,18 +43,52 @@ does not read a directory whose name starts with a dot, `node_modules`, or
 
 | Option | Effect |
 |--------|--------|
+| `--config <FILE>` | The configuration file |
+| `--no-config` | Do not read a configuration file |
+| `--print-config` | Print the configuration that applies, as JSON |
+| `--list-rules` | Print each rule and its default level |
 | `--dictionary <FILE>` | The dictionary file |
-| `--terms <FILE>` | Your list of technical nouns and technical verbs |
+| `--terms <FILE>` | Your list of technical nouns and technical verbs (repeat for more) |
+| `--rule <RULE>=<LEVEL>` | Set a rule to `off`, `warning`, or `error` (repeat for more) |
 | `--strict` | An unknown word is an error, not a warning |
 | `--voice` | Also report the passive voice with no agent |
 | `--no-long-dash` | Report the long dash (U+2014) as an error |
+| `--procedural` | Each file is a procedure |
 | `--warnings-as-errors` | Give exit code 1 when only warnings occur |
-| `--exclude <PATH>` | Do not check the files in this directory (repeat for more) |
+| `--exclude <PATH>` | Do not check this path, or the paths of this glob (repeat for more) |
+| `--format <FORMAT>` | `text`, `json`, or `github` |
 | `--quiet` | Print only the summary |
 | `--stats` | Print the size of the dictionary |
 
 The exit code is 0 when the files obey the rules, 1 when an error occurs, and
 2 when the checker can not start.
+
+### The configuration
+
+A configuration file keeps the settings of a project. The checker looks for
+`.stelintrc`, `.stelintrc.json`, `.stelintrc.js`, `.stelintrc.ts`,
+`ste-lint.config.*`, or the `"ste-lint"` key of `package.json`. It looks in
+the current directory, then in each parent directory until the directory
+that holds `.git`.
+
+```sh
+ste-lint init        # writes .stelintrc.json (--js and --ts are also available)
+```
+
+```json
+{
+  "$schema": "https://unpkg.com/ste-lint/schema.json",
+  "paths": ["docs", "README.md"],
+  "terms": ["firmware"],
+  "strict": true,
+  "rules": { "LONG-DASH": "error" },
+  "words": { "click": "select" },
+  "overrides": [{ "files": ["docs/procedures/**"], "procedural": true }]
+}
+```
+
+The file also sets the limits, the word lists of the rules, and settings for
+some files only. [docs/configuration.md](docs/configuration.md) gives each key.
 
 ### The technical terms
 
@@ -80,6 +114,7 @@ field, and no approved word gives the same meaning.
 | Marker | Effect |
 |--------|--------|
 | `<!-- ste: procedural -->` | The file is a procedure: a sentence has a maximum of 20 words, not 25 |
+| `<!-- ste: disable STE-1.5, GR-7 -->` | The rules are off for the full file. The marker must start the line |
 | `<!-- ste: ignore -->` ... `<!-- ste: end-ignore -->` | The checker does not read the lines between the two markers |
 
 The checker does not read code blocks, inline code, link targets, or raw HTML.
@@ -104,6 +139,9 @@ The checker does not read code blocks, inline code, link targets, or raw HTML.
 | GR-6 | A Latin abbreviation | error |
 | GR-7 | Language that is not gender neutral | error |
 | LONG-DASH | A long dash (U+2014) | only with `--no-long-dash` |
+| WORD | A word of the `words` key of the configuration | error |
+
+The configuration can set each rule to `off`, `warning`, or `error`.
 
 **Why the voice report is an option.** A form of "be" with a past participle
 has two meanings, and a machine can not select between them. "The data is sent
@@ -133,6 +171,16 @@ Then give its path in `STE_LINT_DICTIONARY`.
     STE_LINT_DICTIONARY: ${{ runner.temp }}/ste-dictionary.tsv
 ```
 
+## For AI agents
+
+[docs/agents.md](docs/agents.md) tells how to connect ste-lint to an AI
+coding agent. The package holds a skill in `skills/ste-lint/`: it tells an
+agent how to write STE and how to correct each finding.
+
+```sh
+cp -r node_modules/ste-lint/skills/ste-lint .claude/skills/
+```
+
 ## How it operates
 
 The checker is Rust, compiled to one WebAssembly (WASI) file. Node operates it,
@@ -142,6 +190,8 @@ checker reads only the drive of the current directory.
 `ste-lint extract` reads the PDF with pdf.js.
 
 ## Development
+
+[AGENTS.md](AGENTS.md) gives the layout and the conventions of the source.
 
 ```sh
 cargo test                 # the Rust tests

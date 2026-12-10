@@ -1,0 +1,312 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://unpkg.com/ste-lint/schema.json",
+  "title": "ste-lint configuration",
+  "description": "The configuration of ste-lint, the ASD-STE100 Simplified Technical English checker. docs/configuration.md gives each key.",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "stringOrArray": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "level": {
+      "description": "off, warning, or error. 0, 1, and 2 are the same.",
+      "enum": [
+        "off",
+        "warn",
+        "warning",
+        "error",
+        0,
+        1,
+        2,
+        false
+      ]
+    },
+    "rules": {
+      "description": "The level of each rule. The STE- prefix is optional. `ste-lint --list-rules` gives each rule.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/level"
+      },
+      "properties": {
+        "STE-1.1": {
+          "$ref": "#/definitions/level",
+          "description": "The dictionary has no approval for the word. Default: error."
+        },
+        "STE-1.5": {
+          "$ref": "#/definitions/level",
+          "description": "The word is not in the dictionary. Default: warning."
+        },
+        "STE-1.6": {
+          "$ref": "#/definitions/level",
+          "description": "A technical noun used as a verb. Default: warning."
+        },
+        "STE-1.14": {
+          "$ref": "#/definitions/level",
+          "description": "British English spelling. Default: error."
+        },
+        "STE-3.4": {
+          "$ref": "#/definitions/level",
+          "description": "A tense that is not approved. Default: error."
+        },
+        "STE-3.5": {
+          "$ref": "#/definitions/level",
+          "description": "A progressive tense. Default: error."
+        },
+        "STE-3.6": {
+          "$ref": "#/definitions/level",
+          "description": "The passive voice. Default: error with an agent, a warning with no agent (only with voice)."
+        },
+        "STE-4.2": {
+          "$ref": "#/definitions/level",
+          "description": "A contraction. Default: error."
+        },
+        "STE-5.1": {
+          "$ref": "#/definitions/level",
+          "description": "A procedural sentence that is too long. Default: error."
+        },
+        "STE-6.3": {
+          "$ref": "#/definitions/level",
+          "description": "A descriptive sentence that is too long. Default: error."
+        },
+        "STE-6.6": {
+          "$ref": "#/definitions/level",
+          "description": "A paragraph with too many sentences. Default: error."
+        },
+        "STE-8.1": {
+          "$ref": "#/definitions/level",
+          "description": "A semicolon. Default: error."
+        },
+        "STE-GR-6": {
+          "$ref": "#/definitions/level",
+          "description": "A Latin abbreviation. Default: error."
+        },
+        "STE-GR-7": {
+          "$ref": "#/definitions/level",
+          "description": "Language that is not gender neutral. Default: error."
+        },
+        "LONG-DASH": {
+          "$ref": "#/definitions/level",
+          "description": "A long dash (U+2014). Default: off."
+        },
+        "WORD": {
+          "$ref": "#/definitions/level",
+          "description": "A word of the words list. Default: error."
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "proceduralWords": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Rule 5.1. Default: 20."
+        },
+        "descriptiveWords": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Rule 6.3. Default: 25."
+        },
+        "paragraphSentences": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Rule 6.6. Default: 6."
+        }
+      }
+    },
+    "setList": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The full list. It replaces the default list."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "add": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "mapList": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "add": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The full list. It replaces the default list."
+        }
+      ]
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "dictionary": {
+      "type": "string",
+      "description": "The dictionary file, relative to the configuration file. STE_LINT_DICTIONARY and --dictionary have precedence."
+    },
+    "terms": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Technical nouns and technical verbs (rules 1.5 and 1.12)."
+    },
+    "termsFiles": {
+      "$ref": "#/definitions/stringOrArray",
+      "description": "Files of technical terms, one on each line."
+    },
+    "paths": {
+      "$ref": "#/definitions/stringOrArray",
+      "description": "The files and directories to check when the command line gives none. Default: [\".\"]."
+    },
+    "exclude": {
+      "$ref": "#/definitions/stringOrArray",
+      "description": "Paths or globs that the checker does not read."
+    },
+    "extensions": {
+      "$ref": "#/definitions/stringOrArray",
+      "description": "The file extensions to check in a directory. Default: [\"md\"]."
+    },
+    "skipDirs": {
+      "$ref": "#/definitions/stringOrArray",
+      "description": "Directory names (globs) that the checker does not enter. Default: [\".*\", \"node_modules\", \"target\"]."
+    },
+    "strict": {
+      "type": "boolean",
+      "description": "An unknown word is an error."
+    },
+    "voice": {
+      "type": "boolean",
+      "description": "Also report the passive voice with no agent."
+    },
+    "warningsAsErrors": {
+      "type": "boolean",
+      "description": "Give exit code 1 when only warnings occur."
+    },
+    "quiet": {
+      "type": "boolean",
+      "description": "Print only the summary."
+    },
+    "procedural": {
+      "type": "boolean",
+      "description": "Apply the procedural sentence limit to each file."
+    },
+    "format": {
+      "enum": [
+        "text",
+        "json",
+        "github"
+      ],
+      "description": "The report format. Default: text."
+    },
+    "limits": {
+      "$ref": "#/definitions/limits"
+    },
+    "rules": {
+      "$ref": "#/definitions/rules"
+    },
+    "words": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Words or phrases that this project does not permit, each with the text to use (rule WORD)."
+    },
+    "lists": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contractions": {
+          "$ref": "#/definitions/setList"
+        },
+        "gendered": {
+          "$ref": "#/definitions/setList"
+        },
+        "latin": {
+          "$ref": "#/definitions/mapList"
+        },
+        "spelling": {
+          "$ref": "#/definitions/mapList"
+        }
+      }
+    },
+    "overrides": {
+      "type": "array",
+      "description": "Settings for some files. Each entry that matches a file applies, in sequence.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "$ref": "#/definitions/stringOrArray",
+            "description": "Paths or globs, relative to the configuration file."
+          },
+          "procedural": {
+            "type": "boolean"
+          },
+          "voice": {
+            "type": "boolean"
+          },
+          "limits": {
+            "$ref": "#/definitions/limits"
+          },
+          "rules": {
+            "$ref": "#/definitions/rules"
+          }
+        }
+      }
+    }
+  }
+}
