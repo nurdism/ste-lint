@@ -107,17 +107,18 @@ ste-lint --terms technical-terms.txt --strict docs
 ```
 
 Add a term only when the text uses it as a noun or as a verb of the subject
-field, and no approved word gives the same meaning.
+field. Also, no approved word must give the same meaning.
 
 ### Markers in the Markdown
 
 | Marker | Effect |
 |--------|--------|
 | `<!-- ste: procedural -->` | The file is a procedure: a sentence has a maximum of 20 words, not 25 |
-| `<!-- ste: disable STE-1.5, GR-7 -->` | The rules are off for the full file. The marker must start the line |
+| `<!-- ste: disable STE-1.5, GR-7 -->` | The rules are off for the full file |
 | `<!-- ste: ignore -->` ... `<!-- ste: end-ignore -->` | The checker does not read the lines between the two markers |
 
-The checker does not read code blocks, inline code, link targets, or raw HTML.
+Each marker must start its line. The checker does not read code blocks,
+inline code, link targets, or raw HTML.
 
 ## The rules
 

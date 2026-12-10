@@ -95,19 +95,19 @@ pub fn parse(source: &str) -> Document {
             continue;
         }
 
-        if trimmed.contains(IGNORE_START) {
+        // Each marker must start the line. Thus a marker in inline code, for
+        // example in a table that tells about the markers, is text.
+        if trimmed.starts_with(IGNORE_START) {
             ignoring = true;
         }
-        if trimmed.contains(IGNORE_END) {
+        if trimmed.starts_with(IGNORE_END) {
             ignoring = false;
             i += 1;
             continue;
         }
-        if trimmed.contains(PROCEDURAL_MARKER) {
+        if trimmed.starts_with(PROCEDURAL_MARKER) {
             procedural = true;
         }
-        // The disable marker must start the line. Thus a marker in inline
-        // code, for example in a table that tells about the markers, is text.
         if let Some(rest) = trimmed.strip_prefix(DISABLE_START) {
             let names = rest.split("-->").next().unwrap_or("");
             disabled.extend(
@@ -503,5 +503,15 @@ mod tests {
         assert_eq!(doc.disabled, ["STE-1.5", "gr-7", "LONG-DASH"]);
         let doc = parse("| `<!-- ste: disable STE-1.5 -->` | The effect |\n");
         assert!(doc.disabled.is_empty());
+    }
+
+    #[test]
+    fn a_marker_in_inline_code_is_text() {
+        let doc = parse(
+            "| `<!-- ste: procedural -->` | The effect |\n\n| `<!-- ste: ignore -->` | The start |\n\nThe text.\n",
+        );
+        assert!(!doc.procedural);
+        let texts: Vec<&str> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
+        assert!(texts.contains(&"The text."), "{texts:?}");
     }
 }

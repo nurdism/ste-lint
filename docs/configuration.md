@@ -257,6 +257,8 @@ matching entry applies, in sequence. An entry accepts `files`, `procedural`,
 | `<!-- ste: disable STE-1.5, GR-7 -->` | The rules are off for the full file |
 | `<!-- ste: ignore -->` ... `<!-- ste: end-ignore -->` | The checker does not read the lines between the two markers |
 
+Each marker must start its line. Thus a marker in inline code is text.
+
 ## The report formats
 
 | Format | Output |
