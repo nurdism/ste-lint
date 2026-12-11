@@ -144,3 +144,31 @@ test("init writes a configuration that the checker accepts", () => {
 test("parseJsonc keeps a comma and a comment marker in a string", () => {
   assert.deepEqual(parseJsonc(`{"a": "x,]", "b": "// no", /* c */ "c": [1,],}`), { a: "x,]", b: "// no", c: [1] });
 });
+
+/** Runs the command with no dictionary in the environment. */
+function steLintNoDictionary(cwd, args) {
+  const { STE_LINT_DICTIONARY: _, ...env } = process.env;
+  return spawnSync(process.execPath, [command, ...args], { cwd, encoding: "utf8", env });
+}
+
+test("--no-dictionary applies only the rules that need no dictionary", () => {
+  const root = project({ "doc.md": "Utilize the tool; it works.\n" });
+  const missing = steLintNoDictionary(root, ["doc.md"]);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /--no-dictionary/);
+
+  const result = steLintNoDictionary(root, ["--no-dictionary", "--format", "json", "doc.md"]);
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.dictionary, false);
+  assert.deepEqual(report.findings.map((f) => f.rule), ["STE-8.1"]);
+
+  const text = steLintNoDictionary(root, ["--no-dictionary", "doc.md"]);
+  assert.match(text.stdout, /no dictionary, thus rules 1\.1, 1\.5, and 1\.6 did not apply/);
+});
+
+test('"dictionary": false in the configuration, and STE_LINT_DICTIONARY turns it on again', () => {
+  const root = project({ ".stelintrc.json": `{ "dictionary": false }`, "doc.md": BAD });
+  assert.equal(steLintNoDictionary(root, ["doc.md"]).status, 0);
+  assert.equal(steLint(root, ["doc.md"]).status, 1);
+});

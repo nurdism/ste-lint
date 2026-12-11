@@ -96,12 +96,15 @@ From the lowest to the highest:
 
 The dictionary comes from `--dictionary`, then `STE_LINT_DICTIONARY`, then the
 `dictionary` key, then `ste-dictionary.tsv` in the current directory.
+`--no-dictionary` has precedence over all of them. `"dictionary": false`
+turns the dictionary off, but `--dictionary` and `STE_LINT_DICTIONARY` turn
+it on again.
 
 ## The keys
 
 | Key | Type | Default | Effect |
 |-----|------|---------|--------|
-| `dictionary` | string | `ste-dictionary.tsv` | The dictionary file |
+| `dictionary` | string or `false` | `ste-dictionary.tsv` | The dictionary file. `false`: check with no dictionary |
 | `paths` | string or array | `["."]` | The files and directories to check when the command line gives none |
 | `exclude` | string or array | `[]` | Paths or globs that the checker does not read |
 | `extensions` | string or array | `["md"]` | The file extensions to check in a directory |
@@ -264,7 +267,7 @@ Each marker must start its line. Thus a marker in inline code is text.
 | Format | Output |
 |--------|--------|
 | `text` | One report on two lines for each finding, then a summary |
-| `json` | One JSON object: `files`, `errors`, `warnings`, and `findings` |
+| `json` | One JSON object: `files`, `dictionary`, `errors`, `warnings`, and `findings` |
 | `github` | One GitHub Actions workflow command for each finding, then a summary |
 
 Each finding in the `json` format has `file`, `line`, `severity`, `rule`,
@@ -273,6 +276,7 @@ Each finding in the `json` format has `file`, `line`, `severity`, `rule`,
 ```json
 {
   "files": 1,
+  "dictionary": true,
   "errors": 1,
   "warnings": 0,
   "findings": [
@@ -299,6 +303,7 @@ Each finding in the `json` format has `file`, `line`, `severity`, `rule`,
 | `--print-config` | |
 | `--list-rules` | |
 | `--dictionary <FILE>` | `dictionary` |
+| `--no-dictionary` | `"dictionary": false` |
 | `--terms <FILE>` (repeat for more) | `termsFiles` |
 | `--rule <RULE>=<LEVEL>` (repeat for more) | `rules` |
 | `--strict` | `strict` |

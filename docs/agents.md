@@ -44,6 +44,11 @@ export STE_LINT_DICTIONARY=~/.config/ste-lint/dictionary.tsv
 
 Do not let the agent commit the dictionary. ASD owns its copyright.
 
+Without the specification, the agent can use `--no-dictionary`. Then the
+checker applies all rules but 1.1, 1.5, and 1.6. The agent must then tell the
+user that no check of the approved words occurred. In the JSON report,
+`"dictionary": false` shows this condition.
+
 ## 4. Optional: a check after each edit
 
 A Claude Code hook can run the checker after each change to a Markdown file.
@@ -78,7 +83,7 @@ The hook needs `jq`, and ste-lint in `node_modules`.
 |------|---------|
 | 0 | No error. With `warningsAsErrors`, also no warning |
 | 1 | One or more errors |
-| 2 | The checker can not start: no dictionary, a bad configuration, or no Markdown file |
+| 2 | The checker can not start: no dictionary (without `--no-dictionary`), a bad configuration, or no Markdown file |
 
 With exit code 2, the checker writes the cause on stderr. Correct the cause.
 Do not run the check again with the same input.
@@ -90,6 +95,7 @@ Do not run the check again with the same input.
 ```json
 {
   "files": 2,
+  "dictionary": true,
   "errors": 1,
   "warnings": 1,
   "findings": [

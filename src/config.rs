@@ -161,6 +161,9 @@ pub struct Config {
     /// The configuration file, when there is one.
     pub source: Option<PathBuf>,
     pub dictionary: Option<PathBuf>,
+    /// False when the configuration or `--no-dictionary` turns the dictionary
+    /// off. Then only the rules that need no dictionary apply.
+    pub use_dictionary: bool,
     pub terms: Vec<String>,
     pub terms_files: Vec<PathBuf>,
     pub paths: Vec<PathBuf>,
@@ -185,6 +188,7 @@ impl Default for Config {
         Config {
             source: None,
             dictionary: None,
+            use_dictionary: true,
             terms: Vec::new(),
             terms_files: Vec::new(),
             paths: Vec::new(),
@@ -250,8 +254,14 @@ impl Config {
         };
         let path = |text: String| absolute(base, Path::new(&text));
 
-        if let Some(v) = root.get("dictionary") {
-            config.dictionary = Some(path(string(v, "dictionary")?));
+        match root.get("dictionary") {
+            Some(Value::Bool(false)) => config.use_dictionary = false,
+            Some(v) => {
+                let text = string(v, "dictionary")
+                    .map_err(|_| format!("dictionary: expected a file path or false, found {}", v.type_name()))?;
+                config.dictionary = Some(path(text));
+            }
+            None => {}
         }
         if let Some(v) = root.get("terms") {
             config.terms = strings(v, "terms")?;
@@ -394,10 +404,12 @@ impl Config {
         let path = |p: &Path| Value::Str(slashes(p));
         let mut o = Object::new();
         o.insert("configFile".into(), self.source.as_deref().map_or(Value::Null, path));
-        o.insert(
-            "dictionary".into(),
-            self.dictionary.as_deref().map_or(Value::Null, path),
-        );
+        let dictionary = match &self.dictionary {
+            _ if !self.use_dictionary => Value::Bool(false),
+            Some(p) => path(p),
+            None => Value::Null,
+        };
+        o.insert("dictionary".into(), dictionary);
         o.insert("terms".into(), strs(&mut self.terms.iter().cloned()));
         o.insert(
             "termsFiles".into(),
@@ -749,6 +761,14 @@ mod tests {
         let other = config.for_file("/project/docs/intro.md");
         assert!(!other.procedural);
         assert_eq!(other.rules.get("STE-1.5"), Some(&Level::Error));
+    }
+
+    #[test]
+    fn the_dictionary_can_be_off() {
+        let config = load(r#"{ "dictionary": false }"#).unwrap();
+        assert!(!config.use_dictionary);
+        assert_eq!(config.to_json(), load(r#"{ "dictionary": false }"#).unwrap().to_json());
+        assert!(load(r#"{ "dictionary": true }"#).is_err());
     }
 
     #[test]

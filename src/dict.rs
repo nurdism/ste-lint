@@ -233,6 +233,18 @@ impl Dictionary {
         })
     }
 
+    /// A dictionary with no entry, for a check with no dictionary file. It
+    /// knows only the irregular past participles. Thus rule 3.4 and rule 3.6
+    /// find the participles that end in "-ed" and the irregular ones.
+    pub fn empty() -> Dictionary {
+        Dictionary {
+            entries: HashMap::new(),
+            forms: HashMap::new(),
+            participles: IRREGULAR_PARTICIPLES.iter().map(|w| w.to_string()).collect(),
+            known: HashSet::new(),
+        }
+    }
+
     pub fn entry_count(&self) -> usize {
         self.entries.values().map(|v| v.len()).sum()
     }

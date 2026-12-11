@@ -66,6 +66,8 @@ OPTIONS:
                         this glob matches (repeat for more)
     --format <FORMAT>   text (default), json, or github
     --quiet             Print only the summary
+    --no-dictionary     Check with no dictionary. Only the rules that need no
+                        dictionary apply: rules 1.1, 1.5, and 1.6 do not
     --stats             Print the dictionary size and stop
     -h, --help          Print this text
 ";
@@ -82,6 +84,7 @@ struct Options {
     print_config: bool,
     list_rules: bool,
     dictionary: Option<PathBuf>,
+    no_dictionary: bool,
     terms: Vec<PathBuf>,
     rules: Vec<(&'static str, Level)>,
     excludes: Vec<String>,
@@ -114,6 +117,7 @@ fn parse_args() -> Result<Options, String> {
             "--no-long-dash" => opts.long_dash = true,
             "--procedural" => opts.procedural = true,
             "--no-config" => opts.no_config = true,
+            "--no-dictionary" => opts.no_dictionary = true,
             "--print-config" => opts.print_config = true,
             "--list-rules" => opts.list_rules = true,
             "--config" => opts.config = Some(PathBuf::from(value("--config")?)),
@@ -189,11 +193,18 @@ fn apply_options(config: &mut Config, opts: &Options, cwd: &Path) {
     config
         .terms_files
         .extend(opts.terms.iter().map(|p| config::absolute(cwd, p)));
-    if let Some(dictionary) = &opts.dictionary {
+    // `--no-dictionary` has precedence. Then a dictionary from the command
+    // line or the variable turns the dictionary on again, also when the
+    // configuration gives `"dictionary": false`.
+    if opts.no_dictionary {
+        config.use_dictionary = false;
+    } else if let Some(dictionary) = &opts.dictionary {
         config.dictionary = Some(config::absolute(cwd, dictionary));
+        config.use_dictionary = true;
     } else if let Some(dictionary) = std::env::var_os("STE_LINT_DICTIONARY") {
         config.dictionary = Some(config::absolute(cwd, Path::new(&dictionary)));
-    } else if config.dictionary.is_none() {
+        config.use_dictionary = true;
+    } else if config.dictionary.is_none() && config.use_dictionary {
         config.dictionary = Some(cwd.join(DEFAULT_DICTIONARY));
     }
     if !opts.paths.is_empty() {
@@ -249,18 +260,25 @@ fn main() -> ExitCode {
         return report.finish(0).into();
     }
 
-    let dictionary_path = config
-        .dictionary
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_DICTIONARY));
-    let dictionary = match Dictionary::load(&dictionary_path) {
-        Ok(dictionary) => dictionary,
-        Err(message) => {
-            eprintln!(
-                "ste-lint: {message}\n\nste-lint needs the ASD-STE100 dictionary. ASD owns its copyright, thus this tool does not contain it.\nMake it one time from your copy of the specification:\n\n    ste-lint extract ASD-STE100_ISSUE9.pdf\n"
-            );
-            return ExitCode::from(2);
+    let dictionary = if config.use_dictionary {
+        let dictionary_path = config
+            .dictionary
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_DICTIONARY));
+        match Dictionary::load(&dictionary_path) {
+            Ok(dictionary) => dictionary,
+            Err(message) => {
+                eprintln!(
+                    "ste-lint: {message}\n\nste-lint needs the ASD-STE100 dictionary. ASD owns its copyright, thus this tool does not contain it.\nMake it one time from your copy of the specification:\n\n    ste-lint extract ASD-STE100_ISSUE9.pdf\n\nTo check only the rules that need no dictionary, use --no-dictionary.\n"
+                );
+                return ExitCode::from(2);
+            }
         }
+    } else if opts.stats {
+        eprintln!("ste-lint: --stats needs a dictionary, and the dictionary is off");
+        return ExitCode::from(2);
+    } else {
+        Dictionary::empty()
     };
     if opts.stats {
         report.line(format_args!(
@@ -326,6 +344,7 @@ fn main() -> ExitCode {
             lists: &config.lists,
             words: &config.words,
             limits: settings.limits,
+            approval: config.use_dictionary,
             procedural: doc.procedural || settings.procedural,
             voice: settings.voice,
         };
@@ -388,6 +407,7 @@ fn main() -> ExitCode {
             .collect();
         let mut root = json::Object::new();
         root.insert("files".into(), json::Value::Int(files.len() as i64));
+        root.insert("dictionary".into(), json::Value::Bool(config.use_dictionary));
         root.insert("errors".into(), json::Value::Int(errors as i64));
         root.insert("warnings".into(), json::Value::Int(warnings as i64));
         root.insert("findings".into(), json::Value::Array(findings));
@@ -397,6 +417,11 @@ fn main() -> ExitCode {
             "\nste-lint: {} file(s), {errors} error(s), {warnings} warning(s)",
             files.len()
         ));
+        if !config.use_dictionary {
+            report.line(format_args!(
+                "ste-lint: no dictionary, thus rules 1.1, 1.5, and 1.6 did not apply"
+            ));
+        }
     }
 
     let code = if errors > 0 || (config.warnings_as_errors && warnings > 0) {

@@ -241,6 +241,9 @@ pub struct Checker<'a> {
     /// to use. A key can hold more than one word, such as "in order to".
     pub words: &'a BTreeMap<String, String>,
     pub limits: Limits,
+    /// True when the dictionary is available. Without it, the checker does not
+    /// apply rules 1.1, 1.5, and 1.6, because each word would be unknown.
+    pub approval: bool,
     /// True when the file uses the procedural sentence limit.
     pub procedural: bool,
     /// True when the checker reports a passive voice construction that has no
@@ -591,7 +594,9 @@ impl Checker<'_> {
                 continue;
             }
 
-            self.check_word_approval(block, tokens, i - 1, bare, out);
+            if self.approval {
+                self.check_word_approval(block, tokens, i - 1, bare, out);
+            }
             self.check_verb_forms(block, tokens, i - 1, out);
         }
     }
@@ -844,6 +849,7 @@ mod tests {
             lists: &lists,
             words: &words,
             limits: Limits::default(),
+            approval: true,
             procedural: doc.procedural,
             voice: true,
         };
@@ -1067,6 +1073,36 @@ mod tests {
             .map(|f| f.excerpt.as_str())
             .collect();
         assert_eq!(words, ["Utilise", "in order to"], "{out:?}");
+    }
+
+    #[test]
+    fn with_no_dictionary_only_the_grammar_rules_apply() {
+        let dict = Dictionary::empty();
+        let technical = HashSet::new();
+        let lists = Lists::default();
+        let words = BTreeMap::new();
+        let checker = Checker {
+            dict: &dict,
+            technical: &technical,
+            lists: &lists,
+            words: &words,
+            limits: Limits::default(),
+            approval: false,
+            procedural: false,
+            voice: false,
+        };
+        let doc = md::parse("Utilize the shader; it doesn't work, e.g. here. The data is sent by the server.\n");
+        let rules: Vec<&str> = doc
+            .blocks
+            .iter()
+            .flat_map(|b| checker.check_block(b))
+            .map(|f| f.rule)
+            .collect();
+        assert!(rules.contains(&"STE-8.1"), "{rules:?}");
+        assert!(rules.contains(&"STE-4.2"), "{rules:?}");
+        assert!(rules.contains(&"STE-GR-6"), "{rules:?}");
+        assert!(rules.contains(&"STE-3.6"), "{rules:?}");
+        assert!(!rules.iter().any(|r| r.starts_with("STE-1.")), "{rules:?}");
     }
 
     #[test]

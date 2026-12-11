@@ -10,14 +10,18 @@ text pass **by rewriting it**, not by loosening the configuration.
 
 ## The loop
 
-1. Check the setup once:
-   ```sh
-   npx ste-lint --print-config
-   ```
-   Exit 2 with "needs the ASD-STE100 dictionary" means no dictionary file.
-   Stop and tell the user: they must run `npx ste-lint extract <spec.pdf>`
-   with their own copy of the spec (ASD copyright, never commit it, never
-   try to download or reconstruct it).
+1. Check the setup once: run step 2. Exit 2 with "needs the ASD-STE100
+   dictionary" means no dictionary file. Then:
+   - Tell the user that the full check needs `npx ste-lint extract <spec.pdf>`
+     with their own copy of the spec. ASD gives it free on request. It is ASD
+     copyright: never commit it, never try to download or reconstruct it.
+   - Meanwhile, continue with `--no-dictionary`. That skips rules 1.1, 1.5 and
+     1.6 (approved words) and keeps the grammar rules. Say clearly in your
+     summary that approved words were **not** checked. The JSON report shows
+     `"dictionary": false` in this mode.
+   - Without a dictionary, choose words yourself from what you know of the
+     STE approved vocabulary, and prefer short common verbs (use, make sure,
+     do, show, start, stop, remove, install).
 2. Lint the files you touched, as JSON:
    ```sh
    npx ste-lint --format json docs/install.md
@@ -94,7 +98,7 @@ The full key reference is `node_modules/ste-lint/docs/configuration.md`, or
 in this order, from the current directory up to the git root: `package.json`
 (`"ste-lint"` key), `.stelintrc`, `.stelintrc.{json,jsonc,js,mjs,cjs,ts,mts,cts}`,
 `ste-lint.config.*`. Relative paths in a config file start at that file's
-directory. Run `--print-config` before
+directory. `--print-config` needs no dictionary. Run it before
 and after a change, and `--list-rules` for rule IDs. An unknown key exits 2
 and lists the valid keys.
 

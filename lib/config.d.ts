@@ -52,8 +52,8 @@ export interface Override {
 
 export interface Config {
   $schema?: string;
-  /** The dictionary file. Relative to the configuration file. */
-  dictionary?: string;
+  /** The dictionary file, relative to the configuration file. `false`: check with no dictionary (rules 1.1, 1.5, and 1.6 do not apply). */
+  dictionary?: string | false;
   /** Technical nouns and technical verbs (rules 1.5 and 1.12). The plural with "s" is also accepted. */
   terms?: string[];
   /** Files of technical terms: one term on each line, "#" starts a comment. */

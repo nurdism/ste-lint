@@ -26,9 +26,25 @@ The checker finds the dictionary in this sequence:
 
 1. The `--dictionary <FILE>` option
 2. The `STE_LINT_DICTIONARY` environment variable
-3. The file `ste-dictionary.tsv` in the current directory
+3. The `dictionary` key of the configuration
+4. The file `ste-dictionary.tsv` in the current directory
 
 Do not publish the dictionary file. Keep it out of a public repository.
+
+### Without the dictionary
+
+The `--no-dictionary` option, or `"dictionary": false` in the configuration,
+starts the checker with no dictionary. Then rules 1.1, 1.5, and 1.6 do not
+apply. The other rules apply. Use this option to try the checker before you
+get the specification.
+
+```sh
+npx ste-lint --no-dictionary docs
+```
+
+Without a dictionary, rules 3.4 and 3.6 find fewer verbs. They find only a
+past participle that ends in "-ed", and the irregular past participles that
+the checker knows.
 
 ## Usage
 
@@ -58,6 +74,7 @@ does not read a directory whose name starts with a dot, `node_modules`, or
 | `--exclude <PATH>` | Do not check this path, or the paths of this glob (repeat for more) |
 | `--format <FORMAT>` | `text`, `json`, or `github` |
 | `--quiet` | Print only the summary |
+| `--no-dictionary` | Check with no dictionary: rules 1.1, 1.5, and 1.6 do not apply |
 | `--stats` | Print the size of the dictionary |
 
 The exit code is 0 when the files obey the rules, 1 when an error occurs, and

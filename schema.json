@@ -190,8 +190,15 @@
       "type": "string"
     },
     "dictionary": {
-      "type": "string",
-      "description": "The dictionary file, relative to the configuration file. STE_LINT_DICTIONARY and --dictionary have precedence."
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "const": false
+        }
+      ],
+      "description": "The dictionary file, relative to the configuration file. false: check with no dictionary, and rules 1.1, 1.5, and 1.6 do not apply. --no-dictionary, --dictionary, and STE_LINT_DICTIONARY have precedence."
     },
     "terms": {
       "type": "array",
