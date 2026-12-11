@@ -52,7 +52,9 @@ for (const [name, text] of [
   ["ste-lint.config.mjs", `export default ${OFF};`],
   ["package.json", JSON.stringify({ name: "x", "ste-lint": { rules: { "STE-1.1": "off" } } })],
 ]) {
-  test(`the checker reads ${name}`, () => {
+  // Node 22.18 and later strip the types of a TypeScript file.
+  const skip = /\.[mc]?ts$/.test(name) && !process.features.typescript && "this Node can not load TypeScript";
+  test(`the checker reads ${name}`, { skip }, () => {
     const root = project({ [name]: text, "doc.md": BAD });
     const result = steLint(root, ["doc.md"]);
     assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -130,7 +132,8 @@ test("--list-rules names each rule", () => {
 });
 
 test("init writes a configuration that the checker accepts", () => {
-  for (const [flag, name] of [["--json", ".stelintrc.json"], ["--js", "ste-lint.config.mjs"], ["--ts", "ste-lint.config.ts"]]) {
+  const kinds = [["--json", ".stelintrc.json"], ["--js", "ste-lint.config.mjs"], ["--ts", "ste-lint.config.ts"]];
+  for (const [flag, name] of kinds.filter(([flag]) => flag !== "--ts" || process.features.typescript)) {
     const root = project({ "doc.md": "Remove the cover.\n" });
     const init = steLint(root, ["init", flag]);
     assert.equal(init.status, 0, init.stderr);

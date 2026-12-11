@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    secrets:
+      STE_DICTIONARY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: [22, 24]
+        include:
+          - os: macos-latest
+            node: 24
+          - os: windows-latest
+            node: 24
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets
+
+      # The ASD-STE100 dictionary is ASD copyright. It is an encrypted
+      # secret: the gzip of the file, in base64. A pull request from a fork
+      # does not get it, thus that run only builds.
+      - name: Dictionary
+        id: dictionary
+        shell: bash
+        env:
+          STE_DICTIONARY: ${{ secrets.STE_DICTIONARY }}
+        run: |
+          if [ -z "$STE_DICTIONARY" ]; then
+            echo "::notice::No STE_DICTIONARY secret. The tests do not run."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p .local
+          echo "$STE_DICTIONARY" | base64 -d | gunzip > .local/dictionary.tsv
+          echo "present=true" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        if: steps.dictionary.outputs.present == 'true'
+        run: npm test
+
+      - name: Build
+        if: steps.dictionary.outputs.present != 'true'
+        run: npm run build
+
+      - name: Package
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: npm pack --dry-run --ignore-scripts

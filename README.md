@@ -202,7 +202,7 @@ cp -r node_modules/ste-lint/skills/ste-lint .claude/skills/
 ## How it operates
 
 The checker is Rust, compiled to one WebAssembly (WASI) file. Node operates it,
-thus it operates on each system that has Node 20 or later. On Windows, the
+thus it operates on each system that has Node 22 or later. On Windows, the
 checker reads only the drive of the current directory.
 
 `ste-lint extract` reads the PDF with pdf.js.

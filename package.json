@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "ASD-STE100 Simplified Technical English checker for Markdown documentation",
   "license": "MIT",
+  "author": "nurdism",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nurdism/ste-lint.git"
+  },
+  "homepage": "https://github.com/nurdism/ste-lint#readme",
+  "bugs": {
+    "url": "https://github.com/nurdism/ste-lint/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -25,7 +34,7 @@
     "skills"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "keywords": [
     "ste",
@@ -43,5 +52,9 @@
     "build": "cargo build --release --target wasm32-wasip1 && cp target/wasm32-wasip1/release/ste-lint.wasm ste-lint.wasm",
     "prepack": "npm run build",
     "test": "cargo test && npm run build && node --test test/*.test.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }
