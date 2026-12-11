@@ -2,6 +2,10 @@ name: Release
 
 # Push a tag such as v0.2.0 to publish. The tag must equal the version in
 # package.json and Cargo.toml.
+#
+# npm trusted publishing (OIDC) gives the credentials: no token. On
+# npmjs.com, the package settings name this repository, the workflow file
+# release.yml, and the environment "npm".
 on:
   push:
     tags: ["v*"]
@@ -21,7 +25,7 @@ jobs:
     environment: npm
     permissions:
       contents: write # the GitHub release
-      id-token: write # npm provenance
+      id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v4
 
@@ -44,12 +48,21 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@latest
+
       - run: npm ci
 
-      # prepack builds ste-lint.wasm.
-      - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # prepack builds ste-lint.wasm. A version that is already on npm, for
+      # example from the first manual publish, is not published again.
+      - name: Publish
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if npm view "ste-lint@$version" version >/dev/null 2>&1; then
+            echo "::notice::ste-lint@$version is already on npm"
+          else
+            npm publish --provenance --access public
+          fi
 
       - name: GitHub release
         env:

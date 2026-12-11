@@ -96,3 +96,14 @@ abbreviations. To check a document for the grammar rules only:
 node bin/ste-lint.js --dictionary .local/dictionary.tsv \
   --rule 1.1=off --rule 1.5=off --rule 1.6=off docs
 ```
+
+## To release
+
+1. Set the same version in `package.json` and `Cargo.toml`. Run `npm install`
+   to update `package-lock.json`
+2. Commit, then push a tag: `git tag v0.2.0 && git push origin v0.2.0`
+
+The tag starts `.github/workflows/release.yml`. It runs CI, publishes to npm
+with trusted publishing (OIDC, no token), and makes a GitHub release. CI gets
+the dictionary from the `STE_DICTIONARY` secret: the gzip of the file, in
+base64.
