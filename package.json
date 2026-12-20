@@ -1,6 +1,6 @@
 {
   "name": "ste-lint",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ASD-STE100 Simplified Technical English checker for Markdown documentation",
   "license": "MIT",
   "author": "nurdism",

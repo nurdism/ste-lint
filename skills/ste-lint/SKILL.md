@@ -12,9 +12,9 @@ text pass **by rewriting it**, not by loosening the configuration.
 
 1. Check the setup once: run step 2. Exit 2 with "needs the ASD-STE100
    dictionary" means no dictionary file. Then:
-   - Tell the user that the full check needs `npx ste-lint extract <spec.pdf>`
-     with their own copy of the spec. ASD gives it free on request. It is ASD
-     copyright: never commit it, never try to download or reconstruct it.
+   - Tell the user that the full check needs `npx ste-lint extract`. It
+     downloads the spec from asd-ste100.org and makes the dictionary. It is
+     ASD copyright: never commit the PDF or the dictionary.
    - Meanwhile, continue with `--no-dictionary`. That skips rules 1.1, 1.5 and
      1.6 (approved words) and keeps the grammar rules. Say clearly in your
      summary that approved words were **not** checked. The JSON report shows

@@ -17,14 +17,20 @@ if (command === "extract") {
 }
 
 async function extract(args) {
-  const usage = "usage: ste-lint extract <ASD-STE100_ISSUE9.pdf> [-o ste-dictionary.tsv]";
+  const usage =
+    "usage: ste-lint extract [ASD-STE100_ISSUE9.pdf] [-o ste-dictionary.tsv] [--refresh]\n" +
+    "Without a PDF, the command downloads the specification from asd-ste100.org one time, and keeps it in the cache.\n" +
+    "--refresh downloads it again. STE_LINT_CACHE sets the cache directory.";
   let pdfPath = null;
+  let refresh = false;
   let outputPath = "ste-dictionary.tsv";
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "-o" || arg === "--output") {
       outputPath = args[++i];
       if (!outputPath) return fail(`${arg} needs a file path\n${usage}`);
+    } else if (arg === "--refresh") {
+      refresh = true;
     } else if (arg === "-h" || arg === "--help") {
       console.log(usage);
       return 0;
@@ -34,9 +40,10 @@ async function extract(args) {
       pdfPath = arg;
     }
   }
-  if (pdfPath === null) return fail(usage);
-  const { extractDictionary } = await import("../lib/extract.js");
+  const { extractDictionary, downloadSpecification } = await import("../lib/extract.js");
+  if (refresh && pdfPath !== null) return fail(`--refresh applies only without a PDF\n${usage}`);
   try {
+    pdfPath ??= await downloadSpecification({ refresh });
     await extractDictionary(path.resolve(pdfPath), path.resolve(outputPath));
     return 0;
   } catch (error) {

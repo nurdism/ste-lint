@@ -311,10 +311,11 @@ Each finding in the `json` format has `file`, `line`, `severity`, `rule`,
 | `--no-long-dash` | `rules: { "LONG-DASH": "error" }` |
 | `--procedural` | `procedural` |
 | `--warnings-as-errors` | `warningsAsErrors` |
+| `--file <FILE>` (repeat for more) | `paths` |
 | `--exclude <PATH>` (repeat for more) | `exclude` |
 | `--format <FORMAT>` | `format` |
 | `--quiet` | `quiet` |
 | `--stats` | |
 
 An `--exclude` or a `--terms` on the command line adds to the configuration.
-A path on the command line replaces `paths`.
+A path or a `--file` on the command line replaces `paths`.

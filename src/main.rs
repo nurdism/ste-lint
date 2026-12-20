@@ -30,10 +30,12 @@ ARGS:
                  (default: the \"paths\" of the configuration, or .)
 
 COMMANDS:
-    ste-lint extract <SPEC.pdf> [-o FILE]
-                        Make the dictionary file from your copy of the
-                        ASD-STE100 Issue 9 specification (default FILE:
-                        ste-dictionary.tsv)
+    ste-lint extract [SPEC.pdf] [-o FILE] [--refresh]
+                        Make the dictionary file from the ASD-STE100 Issue 9
+                        specification. Without SPEC.pdf: download the PDF
+                        from asd-ste100.org one time and keep it in the cache
+                        (--refresh downloads it again). Default FILE:
+                        ste-dictionary.tsv
     ste-lint init [--json|--js|--ts]
                         Write a configuration file in the current directory
 
@@ -48,6 +50,8 @@ OPTIONS:
     --dictionary <FILE> The dictionary file. Without it: the file in the
                         STE_LINT_DICTIONARY variable, the \"dictionary\" of the
                         configuration, or ste-dictionary.tsv
+    --file <FILE>       A Markdown file to check (repeat for more). It is
+                        the same as a <PATH> argument
     --terms <FILE>      A technical term list (repeat for more)
     --rule <RULE>=<LEVEL>
                         Set the level of a rule: off, warning, or error
@@ -124,6 +128,7 @@ fn parse_args() -> Result<Options, String> {
             "--dictionary" => opts.dictionary = Some(PathBuf::from(value("--dictionary")?)),
             "--terms" => opts.terms.push(PathBuf::from(value("--terms")?)),
             "--exclude" => opts.excludes.push(value("--exclude")?),
+            "--file" => opts.paths.push(PathBuf::from(value("--file")?)),
             "--format" => {
                 let text = value("--format")?;
                 opts.format =
@@ -269,7 +274,7 @@ fn main() -> ExitCode {
             Ok(dictionary) => dictionary,
             Err(message) => {
                 eprintln!(
-                    "ste-lint: {message}\n\nste-lint needs the ASD-STE100 dictionary. ASD owns its copyright, thus this tool does not contain it.\nMake it one time from your copy of the specification:\n\n    ste-lint extract ASD-STE100_ISSUE9.pdf\n\nTo check only the rules that need no dictionary, use --no-dictionary.\n"
+                    "ste-lint: {message}\n\nste-lint needs the ASD-STE100 dictionary. ASD owns its copyright, thus this tool does not contain it.\nMake it one time. This command downloads the specification from asd-ste100.org:\n\n    ste-lint extract\n\nOr make it from your copy of the specification:\n\n    ste-lint extract ASD-STE100_ISSUE9.pdf\n\nTo check only the rules that need no dictionary, use --no-dictionary.\n"
                 );
                 return ExitCode::from(2);
             }

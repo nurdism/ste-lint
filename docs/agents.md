@@ -33,12 +33,12 @@ not add a word to the technical terms, to make the check pass. Ask first.
 
 ## 3. Give the agent the dictionary
 
-The checker needs the dictionary file. Make it one time, from your copy of
-the specification. Then give its path in `STE_LINT_DICTIONARY`, or in the
+The checker needs the dictionary file. Make it one time. Without a PDF,
+`ste-lint extract` downloads the specification from asd-ste100.org. Then give its path in `STE_LINT_DICTIONARY`, or in the
 `dictionary` key of the configuration.
 
 ```sh
-npx ste-lint extract ASD-STE100_ISSUE9.pdf -o ~/.config/ste-lint/dictionary.tsv
+npx ste-lint extract -o ~/.config/ste-lint/dictionary.tsv
 export STE_LINT_DICTIONARY=~/.config/ste-lint/dictionary.tsv
 ```
 

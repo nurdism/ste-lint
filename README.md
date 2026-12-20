@@ -6,18 +6,27 @@ approve, each sentence that is too long, and each grammar rule that a machine
 can find.
 
 ```sh
-npx ste-lint extract ASD-STE100_ISSUE9.pdf   # one time: make ste-dictionary.tsv
+npx ste-lint extract                        # one time: download the PDF, make ste-dictionary.tsv
 npx ste-lint docs README.md                  # check the files
 ```
 
 ## The dictionary
 
 ASD owns the copyright of the specification and of its dictionary. Thus this
-package does not contain the dictionary. You make it one time from your own
-copy of the specification. ASD gives the specification free of charge, on request, at
+package does not contain the dictionary. You make it one time from the
+specification. ASD gives the specification free of charge at
 <https://www.asd-ste100.org>.
 
+Without a PDF, `ste-lint extract` downloads it
+from that site one time and keeps it in the cache. The next extract uses the
+cached PDF. `--refresh` downloads it again.
+
+The cache directory is `~/Library/Caches/ste-lint` on macOS,
+`%LOCALAPPDATA%\ste-lint\Cache` on Windows, and `$XDG_CACHE_HOME/ste-lint`
+(or `~/.cache/ste-lint`) on Linux. `STE_LINT_CACHE` sets a different directory.
+
 ```sh
+ste-lint extract                                       # downloads the PDF, writes ste-dictionary.tsv
 ste-lint extract ASD-STE100_ISSUE9.pdf                 # writes ste-dictionary.tsv
 ste-lint extract ASD-STE100_ISSUE9.pdf -o dict.tsv     # writes dict.tsv
 ```
@@ -71,6 +80,7 @@ does not read a directory whose name starts with a dot, `node_modules`, or
 | `--no-long-dash` | Report the long dash (U+2014) as an error |
 | `--procedural` | Each file is a procedure |
 | `--warnings-as-errors` | Give exit code 1 when only warnings occur |
+| `--file <FILE>` | A Markdown file to check, the same as a path argument (repeat for more) |
 | `--exclude <PATH>` | Do not check this path, or the paths of this glob (repeat for more) |
 | `--format <FORMAT>` | `text`, `json`, or `github` |
 | `--quiet` | Print only the summary |

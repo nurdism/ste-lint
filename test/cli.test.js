@@ -52,6 +52,19 @@ test("without a dictionary, the command tells how to make one", () => {
   assert.match(result.stderr, /ste-lint extract ASD-STE100_ISSUE9\.pdf/);
 });
 
+test("--file checks the file, the same as a path argument", () => {
+  const result = steLint(["--dictionary", dictionary, "--file", "docs/incorrect.md", "--file", "docs/correct.md"]);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /2 file\(s\)/);
+  assert.match(result.stdout, /docs\/incorrect\.md:1: error/);
+});
+
+test("--file needs a value", () => {
+  const result = steLint(["--dictionary", dictionary, "--file"]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /--file needs a value/);
+});
+
 test("the experimental warning of WASI is not shown", () => {
   const result = steLint(["--dictionary", dictionary, "docs/correct.md"]);
   assert.doesNotMatch(result.stderr, /ExperimentalWarning/);
@@ -62,4 +75,20 @@ test("extract stops with a message on a file that is not the specification", () 
   const result = steLint(["extract", notAPdf, "-o", path.join(workspace, "out.tsv")]);
   assert.equal(result.status, 2);
   assert.match(result.stderr, /^ste-lint: /);
+});
+
+test("extract with no PDF uses the PDF in the cache, and does not download it", () => {
+  const cache = path.join(workspace, "cache");
+  mkdirSync(cache);
+  // Not a real specification: the extract stops, but after it reads the cache.
+  writeFileSync(path.join(cache, "ASD-STE100_ISSUE9.pdf"), "%PDF-1.4\n");
+  const result = steLint(["extract", "-o", path.join(workspace, "out.tsv")], { env: { STE_LINT_CACHE: cache } });
+  assert.match(result.stderr, /using .*ASD-STE100_ISSUE9\.pdf/);
+  assert.doesNotMatch(result.stderr, /downloading/);
+});
+
+test("extract --refresh with a PDF stops with a message", () => {
+  const result = steLint(["extract", "spec.pdf", "--refresh"]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /--refresh applies only without a PDF/);
 });
